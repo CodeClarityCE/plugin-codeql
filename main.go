@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"os"
@@ -12,6 +13,7 @@ import (
 	types_amqp "github.com/CodeClarityCE/utility-types/amqp"
 	codeclarity "github.com/CodeClarityCE/utility-types/codeclarity_db"
 	plugin_db "github.com/CodeClarityCE/utility-types/plugin_db"
+	"github.com/sirupsen/logrus"
 )
 
 // CodeQLAnalysisHandler implements the AnalysisHandler interface
@@ -44,17 +46,12 @@ func main() {
 }
 
 func startAnalysis(databases *boilerplates.PluginDatabases, dispatcherMessage types_amqp.DispatcherPluginMessage, config plugin_db.Plugin, analysis_document codeclarity.Analysis) (map[string]any, codeclarity.AnalysisStatus, error) {
-	// Get analysis config
-	messageData := analysis_document.Config[config.Name].(map[string]any)
-
-	// GET download path from ENV
-	path := os.Getenv("DOWNLOAD_PATH")
-
-	// Destination folder
-	// destination := fmt.Sprintf("%s/%s/%s", path, organization, analysis.Commit)
-	// Prepare the arguments for the plugin
-	project := path + "/" + messageData["project"].(string)
-	language := messageData["language"].(string)
+	basePath := cmp.Or(os.Getenv("DOWNLOAD_PATH"), "/private")
+	project, language, err := stepInput(basePath, config.Name, analysis_document)
+	if err != nil {
+		logrus.WithError(err).WithField("analysis_id", analysis_document.Id.String()).Warn("CodeQL analysis refused")
+		return map[string]any{codeclarity.StepFailureReasonKey: err.Error()}, codeclarity.FAILURE, nil
+	}
 
 	// Start the plugin
 	out := plugin.Start(project, language, time.Now())
@@ -65,7 +62,7 @@ func startAnalysis(databases *boilerplates.PluginDatabases, dispatcherMessage ty
 		Plugin:     config.Name,
 		CreatedOn:  time.Now(),
 	}
-	_, err := databases.Codeclarity.NewInsert().Model(&result).Exec(context.Background())
+	_, err = databases.Codeclarity.NewInsert().Model(&result).Exec(context.Background())
 	if err != nil {
 		panic(err)
 	}
