@@ -68,16 +68,16 @@ func TestOwnFolderIsAccepted(t *testing.T) {
 	}
 }
 
-func TestAnotherFolderIsRefused(t *testing.T) {
+func TestOnlyACheckoutOfTheProjectIsAccepted(t *testing.T) {
 	cases := map[string]string{
-		"another organization":        other + "/projects/" + project + "/main",
-		"another project":             organization + "/projects/" + other + "/main",
-		"sibling project prefix":      own + "-2/main",
-		"sibling organization prefix": organization + "-2/projects/" + project + "/main",
-		"parent folders":              own + "/../../../" + other + "/projects/" + other + "/main",
-		"only a parent folder":        "..",
-		"the whole volume":            ".",
-		"the project's root":          own,
+		"another id first":     other + "/projects/" + project + "/main",
+		"another id last":      organization + "/projects/" + other + "/main",
+		"a longer last id":     own + "-2/main",
+		"a longer first id":    organization + "-2/projects/" + project + "/main",
+		"relative folders":     own + "/../../../" + other + "/projects/" + other + "/main",
+		"only dots":            "..",
+		"the download folder":  ".",
+		"the project's folder": own,
 	}
 	for name, source := range cases {
 		config := map[string]any{"project": source, "language": "ruby"}
@@ -111,11 +111,11 @@ func TestMissingOwnerIsRefused(t *testing.T) {
 	}
 }
 
-func TestLinkOutOfTheProjectReadsLikeAMissingFolder(t *testing.T) {
+func TestALinkedFolderReadsLikeAMissingOne(t *testing.T) {
 	base := t.TempDir()
 	root := mkdir(t, base, own)
-	foreign := mkdir(t, base, other+"/projects/"+other+"/main")
-	for name, target := range map[string]string{"existing": foreign, "dangling": foreign + "-gone"} {
+	folder := mkdir(t, base, other+"/projects/"+other+"/main")
+	for name, target := range map[string]string{"existing": folder, "dangling": folder + "-gone"} {
 		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
 			t.Fatal(err)
 		}
