@@ -59,7 +59,7 @@ func ownSourceFolder(basePath, folder string, analysis codeclarity.Analysis) (st
 }
 
 // isBelow reports whether path is inside root, comparing whole path components.
-// The root itself is refused because CodeQL writes next to the source folder.
+// The root itself is refused because it holds every checkout of the project.
 func isBelow(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != "." && filepath.IsLocal(rel)

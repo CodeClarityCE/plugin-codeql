@@ -23,6 +23,7 @@ for arg; do
 	case "$arg" in --output=*) echo '{"runs":[{"results":[]}]}' >"${arg#--output=}" ;; esac
 done
 if [ "$2" = create ]; then mkdir "$arg"; echo db >"$arg/codeql-database.yml"; fi
+[ "$2" != "$CODEQL_FAIL" ]
 `
 	if err := os.WriteFile(filepath.Join(bin, "codeql"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the stand-in must be executable
 		t.Fatal(err)
@@ -95,5 +96,88 @@ func TestOtherLanguagesAreNotAllowed(t *testing.T) {
 	}
 	if got := AllowedLanguages(); got != "javascript-typescript, ruby" {
 		t.Errorf("allowed = %q", got)
+	}
+}
+
+func TestTheOutputStaysOutsideTheCheckout(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	calls := fakeCodeQL(t)
+	source := checkout(t)
+	project := filepath.Dir(source)
+
+	// The project holds its own entries with the names CodeQL's output uses.
+	kept := t.TempDir()
+	report := filepath.Join(kept, "report")
+	if err := os.WriteFile(report, []byte("kept"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{project, source} {
+		if err := os.Symlink(report, filepath.Join(dir, "out.sarif")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(kept, filepath.Join(dir, "project-database")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	target, _ := FindTarget("ruby")
+	for range 2 {
+		if out := Start(source, target, time.Now()); out.AnalysisInfo.Status != codeclarity.SUCCESS {
+			t.Fatalf("status = %q", out.AnalysisInfo.Status)
+		}
+	}
+
+	if raw, err := os.ReadFile(report); err != nil || string(raw) != "kept" { //nolint:gosec // G304: the test's own file
+		t.Errorf("report = %q, %v", raw, err)
+	}
+	for _, dir := range []string{project, source} {
+		for _, name := range []string{"out.sarif", "project-database"} {
+			if info, err := os.Lstat(filepath.Join(dir, name)); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("%s in %s was replaced", name, dir)
+			}
+		}
+	}
+	if entries, _ := os.ReadDir(kept); len(entries) != 1 {
+		t.Errorf("written through a link: %v", entries)
+	}
+
+	var databases []string
+	for _, call := range calls() {
+		if call[1] == "create" {
+			databases = append(databases, call[len(call)-1])
+		}
+	}
+	if len(databases) != 2 || databases[0] == databases[1] {
+		t.Errorf("databases = %v, want two different ones", databases)
+	}
+	for _, database := range databases {
+		if strings.HasPrefix(database, project) {
+			t.Errorf("%s is inside the project", database)
+		}
+	}
+}
+
+func TestTheOutputFolderIsRemoved(t *testing.T) {
+	for _, failing := range []string{"", "create", "analyze"} {
+		t.Run("failing="+failing, func(t *testing.T) {
+			temp := t.TempDir()
+			t.Setenv("TMPDIR", temp)
+			fakeCodeQL(t)
+			t.Setenv("CODEQL_FAIL", failing)
+			target, _ := FindTarget("ruby")
+			source := checkout(t)
+			out := Start(source, target, time.Now())
+			if (out.AnalysisInfo.Status == codeclarity.SUCCESS) != (failing == "") {
+				t.Errorf("status = %q", out.AnalysisInfo.Status)
+			}
+			for _, dir := range []string{temp, source} {
+				if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+					t.Errorf("left in %s: %v, %v", dir, entries, err)
+				}
+			}
+			if entries, _ := os.ReadDir(filepath.Dir(source)); len(entries) != 1 {
+				t.Errorf("left beside the source: %v", entries)
+			}
+		})
 	}
 }

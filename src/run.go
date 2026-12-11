@@ -17,21 +17,22 @@ import (
 func Start(project_path string, target Target, start time.Time) output.Output {
 	log.Println("Starting plugin...")
 
-	// Execute the command and capture output
-	databasePath := filepath.Join(filepath.Dir(project_path), "project-database")
-	if _, err := os.Stat(databasePath); err == nil {
-		log.Printf("Database exists at %s, deleting...", databasePath)
-		if err := os.RemoveAll(databasePath); err != nil {
-			log.Printf("Error deleting database: %v", err)
-			exceptionManager.AddError("", exceptionManager.GENERIC_ERROR, "", exceptionManager.GENERIC_ERROR)
-			return outputGenerator.FailureOutput(output.AnalysisInfo{}, start)
-		}
-		log.Printf("Database deleted successfully.")
-	} else {
-		log.Printf("Database does not exist at %s", databasePath)
+	// Each analysis writes to its own folder, away from every source checkout.
+	outputDir, err := os.MkdirTemp("", "codeql-")
+	if err != nil {
+		log.Printf("Error creating the output folder: %v", err)
+		exceptionManager.AddError("", exceptionManager.GENERIC_ERROR, "", exceptionManager.GENERIC_ERROR)
+		return outputGenerator.FailureOutput(output.AnalysisInfo{}, start)
 	}
+	defer func() {
+		if err := os.RemoveAll(outputDir); err != nil {
+			log.Printf("Error removing the output folder: %v", err)
+		}
+	}()
+
+	databasePath := filepath.Join(outputDir, "project-database")
 	cmd := exec.Command("codeql", target.createArgs(project_path, databasePath)...) //nolint:gosec // G204: fixed binary, allowed language, checked source folder
-	_, err := cmd.CombinedOutput()
+	_, err = cmd.CombinedOutput()
 	if err != nil {
 		log.Printf("Error creating database: %v", err)
 		exceptionManager.AddError("", exceptionManager.GENERIC_ERROR, "", exceptionManager.GENERIC_ERROR)
@@ -39,7 +40,7 @@ func Start(project_path string, target Target, start time.Time) output.Output {
 	}
 	log.Println("Database created successfully.")
 
-	sarifPath := filepath.Join(filepath.Dir(project_path), "out.sarif")
+	sarifPath := filepath.Join(outputDir, "out.sarif")
 	cmd = exec.Command("codeql", "database", "analyze", "--format=sarif-latest", "--output="+sarifPath, "--", databasePath) //nolint:gosec // G204: fixed binary on the plugin's own paths
 	_, err = cmd.CombinedOutput()
 	if err != nil {
@@ -53,7 +54,7 @@ func Start(project_path string, target Target, start time.Time) output.Output {
 	var codeQL output.CodeQL
 
 	// Read the SARIF file from the directory codeql wrote it to.
-	sarifData, err := readInDir(filepath.Dir(sarifPath), filepath.Base(sarifPath))
+	sarifData, err := readInDir(outputDir, filepath.Base(sarifPath))
 	if err != nil {
 		log.Printf("Error reading SARIF file: %v", err)
 		exceptionManager.AddError("", exceptionManager.GENERIC_ERROR, "", exceptionManager.GENERIC_ERROR)
