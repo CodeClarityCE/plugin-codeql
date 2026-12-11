@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	plugin "github.com/CodeClarityCE/plugin-codeql/src"
 	types_amqp "github.com/CodeClarityCE/utility-types/amqp"
 	codeclarity "github.com/CodeClarityCE/utility-types/codeclarity_db"
 	plugin_db "github.com/CodeClarityCE/utility-types/plugin_db"
@@ -56,12 +57,13 @@ func TestOwnFolderIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ruby, _ := plugin.FindTarget("ruby")
 	for _, source := range []string{own + "/main", own + "/feature/login", own + "/0123abcd"} {
 		want := mkdir(t, base, source)
-		config := map[string]any{"project": source, "language": "go"}
-		folder, language, err := stepInput(base, "codeql", ownedAnalysis(config))
-		if err != nil || folder != want || language != "go" {
-			t.Errorf("%s: got %q, %q, %v", source, folder, language, err)
+		config := map[string]any{"project": source, "language": "ruby"}
+		folder, target, err := stepInput(base, "codeql", ownedAnalysis(config))
+		if err != nil || folder != want || target != ruby {
+			t.Errorf("%s: got %q, %v, %v", source, folder, target, err)
 		}
 	}
 }
@@ -78,7 +80,7 @@ func TestAnotherFolderIsRefused(t *testing.T) {
 		"the project's root":          own,
 	}
 	for name, source := range cases {
-		config := map[string]any{"project": source, "language": "go"}
+		config := map[string]any{"project": source, "language": "ruby"}
 		present, absent := t.TempDir(), t.TempDir()
 		mkdir(t, present, source)
 		found := refusal(t, present, ownedAnalysis(config))
@@ -89,7 +91,7 @@ func TestAnotherFolderIsRefused(t *testing.T) {
 	}
 
 	base := t.TempDir()
-	config := map[string]any{"project": mkdir(t, base, own+"/main"), "language": "go"}
+	config := map[string]any{"project": mkdir(t, base, own+"/main"), "language": "ruby"}
 	if got := refusal(t, base, ownedAnalysis(config)); got != foreignSourceReason {
 		t.Errorf("absolute path: reason %q", got)
 	}
@@ -98,7 +100,7 @@ func TestAnotherFolderIsRefused(t *testing.T) {
 func TestMissingOwnerIsRefused(t *testing.T) {
 	base := t.TempDir()
 	mkdir(t, base, own+"/main")
-	config := map[string]any{"project": own + "/main", "language": "go"}
+	config := map[string]any{"project": own + "/main", "language": "ruby"}
 	noOrganization, noProject := ownedAnalysis(config), ownedAnalysis(config)
 	noOrganization.OrganizationId = uuid.Nil
 	noProject.ProjectId = nil
@@ -117,7 +119,7 @@ func TestLinkOutOfTheProjectReadsLikeAMissingFolder(t *testing.T) {
 		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
 			t.Fatal(err)
 		}
-		config := map[string]any{"project": own + "/" + name, "language": "go"}
+		config := map[string]any{"project": own + "/" + name, "language": "ruby"}
 		if got := refusal(t, base, ownedAnalysis(config)); got != missingSourceReason {
 			t.Errorf("%s link: reason %q", name, got)
 		}
@@ -131,8 +133,8 @@ func TestUnusableConfigFailsCleanly(t *testing.T) {
 	for name, config := range map[string]any{
 		"no config":             nil,
 		"config is a list":      []any{"x"},
-		"no project":            map[string]any{"language": "go"},
-		"project is a number":   map[string]any{"project": 1.0, "language": "go"},
+		"no project":            map[string]any{"language": "ruby"},
+		"project is a number":   map[string]any{"project": 1.0, "language": "ruby"},
 		"no language":           map[string]any{"project": source},
 		"language is empty":     map[string]any{"project": source, "language": ""},
 		"language is an object": map[string]any{"project": source, "language": map[string]any{}},
@@ -140,4 +142,24 @@ func TestUnusableConfigFailsCleanly(t *testing.T) {
 		t.Run(name, func(t *testing.T) { refusal(t, base, ownedAnalysis(config)) })
 	}
 	refusal(t, base, codeclarity.Analysis{})
+}
+
+func TestALanguageThatIsNotAllowedFailsWithTheAllowedOnes(t *testing.T) {
+	base := t.TempDir()
+	mkdir(t, base, own+"/main")
+	// A stand-in codeql that must never run.
+	bin, ran := t.TempDir(), filepath.Join(base, "ran")
+	if err := os.WriteFile(filepath.Join(bin, "codeql"), []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o700); err != nil { //nolint:gosec // G306: the stand-in must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, language := range []any{"go", "java", "csharp", "cpp", "swift", "python", "javascript,java", "", nil, 1.0} {
+		got := refusal(t, base, ownedAnalysis(map[string]any{"project": own + "/main", "language": language}))
+		if got != "CodeQL cannot analyze this language, choose one of: javascript-typescript, ruby" {
+			t.Errorf("%v: reason %q", language, got)
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("codeql ran")
+	}
 }

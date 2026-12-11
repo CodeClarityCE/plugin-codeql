@@ -13,30 +13,12 @@ import (
 	exceptionManager "github.com/CodeClarityCE/utility-types/exceptions"
 )
 
-// Entrypoint for the plugin
-func Start(project_path string, language string, start time.Time) output.Output {
-	// Start the plugin
+// Start analyzes the source folder with CodeQL, without building it.
+func Start(project_path string, target Target, start time.Time) output.Output {
 	log.Println("Starting plugin...")
 
-	// In case language is not supported return an error
-	if false {
-		exceptionManager.AddError("", exceptionManager.UNSUPPORTED_LANGUAGE_REQUESTED, "", exceptionManager.UNSUPPORTED_LANGUAGE_REQUESTED)
-		return outputGenerator.FailureOutput(output.AnalysisInfo{}, start)
-	}
-
-	switch language {
-	case "js", "ts", "javascript", "typescript", "javascript-typescript":
-		language = "javascript-typescript"
-	case "go", "golang":
-		language = "go"
-	case "python", "py":
-		language = "python"
-	}
-
 	// Execute the command and capture output
-	// Note: In a real implementation, you would use exec.Command to run the command
-	// and handle errors appropriately. This is a placeholder for demonstration purposes.
-	databasePath := project_path + "/../project-database"
+	databasePath := filepath.Join(filepath.Dir(project_path), "project-database")
 	if _, err := os.Stat(databasePath); err == nil {
 		log.Printf("Database exists at %s, deleting...", databasePath)
 		if err := os.RemoveAll(databasePath); err != nil {
@@ -48,7 +30,7 @@ func Start(project_path string, language string, start time.Time) output.Output 
 	} else {
 		log.Printf("Database does not exist at %s", databasePath)
 	}
-	cmd := exec.Command("codeql", "database", "create", "--language="+language, "--source-root", project_path, project_path+"/../project-database") //nolint:gosec // G204: fixed binary on the project paths
+	cmd := exec.Command("codeql", target.createArgs(project_path, databasePath)...) //nolint:gosec // G204: fixed binary, allowed language, checked source folder
 	_, err := cmd.CombinedOutput()
 	if err != nil {
 		log.Printf("Error creating database: %v", err)
@@ -57,7 +39,8 @@ func Start(project_path string, language string, start time.Time) output.Output 
 	}
 	log.Println("Database created successfully.")
 
-	cmd = exec.Command("codeql", "database", "analyze", project_path+"/../project-database", "--format=sarif-latest", "--output="+project_path+"/../out.sarif") //nolint:gosec // G204: fixed binary on the project paths
+	sarifPath := filepath.Join(filepath.Dir(project_path), "out.sarif")
+	cmd = exec.Command("codeql", "database", "analyze", "--format=sarif-latest", "--output="+sarifPath, "--", databasePath) //nolint:gosec // G204: fixed binary on the plugin's own paths
 	_, err = cmd.CombinedOutput()
 	if err != nil {
 		log.Printf("Error analyzing database: %v", err)
@@ -67,7 +50,6 @@ func Start(project_path string, language string, start time.Time) output.Output 
 	log.Println("Database analyzed successfully.")
 
 	// Parse the SARIF output
-	sarifPath := project_path + "/../out.sarif"
 	var codeQL output.CodeQL
 
 	// Read the SARIF file from the directory codeql wrote it to.

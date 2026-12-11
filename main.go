@@ -47,14 +47,14 @@ func main() {
 
 func startAnalysis(databases *boilerplates.PluginDatabases, dispatcherMessage types_amqp.DispatcherPluginMessage, config plugin_db.Plugin, analysis_document codeclarity.Analysis) (map[string]any, codeclarity.AnalysisStatus, error) {
 	basePath := cmp.Or(os.Getenv("DOWNLOAD_PATH"), "/private")
-	project, language, err := stepInput(basePath, config.Name, analysis_document)
+	project, target, err := stepInput(basePath, config.Name, analysis_document)
 	if err != nil {
 		logrus.WithError(err).WithField("analysis_id", analysis_document.Id.String()).Warn("CodeQL analysis refused")
 		return map[string]any{codeclarity.StepFailureReasonKey: err.Error()}, codeclarity.FAILURE, nil
 	}
 
 	// Start the plugin
-	out := plugin.Start(project, language, time.Now())
+	out := plugin.Start(project, target, time.Now())
 
 	result := codeclarity.Result{
 		Result:     output.ConvertOutputToMap(out),
