@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	plugin "github.com/CodeClarityCE/plugin-codeql/src"
 	codeclarity "github.com/CodeClarityCE/utility-types/codeclarity_db"
 	"github.com/google/uuid"
 )
@@ -11,28 +12,28 @@ import (
 // The reasons shown when the step cannot start.
 const (
 	missingSettingsReason = "the CodeQL settings are missing"
-	missingLanguageReason = "the CodeQL language is missing or is not text"
+	languageReason        = "CodeQL cannot analyze this language, choose one of: "
 	noOwnerReason         = "the analysis is not linked to an organization and a project, start a new analysis"
 	foreignSourceReason   = "an analysis can only read its own project's source, start a new analysis"
 	missingSourceReason   = "the project source could not be found"
 )
 
 // stepInput reads the source folder and language of a CodeQL step; its error is the reason to show.
-func stepInput(basePath, plugin string, analysis codeclarity.Analysis) (folder, language string, err error) {
-	settings, ok := analysis.Config[plugin].(map[string]any)
+func stepInput(basePath, name string, analysis codeclarity.Analysis) (folder string, target plugin.Target, err error) {
+	settings, ok := analysis.Config[name].(map[string]any)
 	if !ok {
-		return "", "", errors.New(missingSettingsReason)
+		return "", target, errors.New(missingSettingsReason)
 	}
 	source, ok := settings["project"].(string)
 	if !ok {
-		return "", "", errors.New(missingSourceReason)
+		return "", target, errors.New(missingSourceReason)
 	}
-	language, _ = settings["language"].(string)
-	if language == "" {
-		return "", "", errors.New(missingLanguageReason)
+	language, _ := settings["language"].(string)
+	if target, ok = plugin.FindTarget(language); !ok {
+		return "", target, errors.New(languageReason + plugin.AllowedLanguages())
 	}
 	folder, err = ownSourceFolder(basePath, source, analysis)
-	return folder, language, err
+	return folder, target, err
 }
 
 // ownSourceFolder resolves a folder under basePath, refusing any outside the project of the analysis row.
@@ -58,7 +59,7 @@ func ownSourceFolder(basePath, folder string, analysis codeclarity.Analysis) (st
 }
 
 // isBelow reports whether path is inside root, comparing whole path components.
-// The root itself is refused because CodeQL writes next to the source folder.
+// The root itself is refused because it holds every checkout of the project.
 func isBelow(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != "." && filepath.IsLocal(rel)
