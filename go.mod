@@ -1,19 +1,20 @@
 module github.com/CodeClarityCE/plugin-codeql
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/CodeClarityCE/utility-boilerplates v0.0.21-alpha
-	github.com/CodeClarityCE/utility-types v0.0.32-alpha
+	github.com/CodeClarityCE/utility-boilerplates v0.0.22-alpha
+	github.com/CodeClarityCE/utility-types v0.0.33-alpha
+	github.com/google/uuid v1.6.0
+	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 )
 
 require (
-	github.com/CodeClarityCE/utility-amqp-helper v0.0.25-alpha // indirect
-	github.com/CodeClarityCE/utility-dbhelper v0.0.28-alpha // indirect
+	github.com/CodeClarityCE/utility-amqp-helper v0.0.26-alpha // indirect
+	github.com/CodeClarityCE/utility-dbhelper v0.0.29-alpha // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
@@ -23,7 +24,6 @@ require (
 	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
 	github.com/rabbitmq/amqp091-go v1.17.0 // indirect
-	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/tmthrgd/go-hex v0.0.0-20190904060850-447a3041c3bc // indirect
 	github.com/uptrace/bun v1.2.18 // indirect
 	github.com/uptrace/bun/dialect/pgdialect v1.2.18 // indirect

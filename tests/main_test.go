@@ -9,7 +9,8 @@ import (
 )
 
 func TestCreate(t *testing.T) {
-	out := plugin.Start("../../js-sbom/tests/npmv1", "js", time.Now())
+	target, _ := plugin.FindTarget("js")
+	out := plugin.Start(t.TempDir(), target, time.Now())
 
 	// Assert the expected values
 	assert.NotNil(t, out)
